@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Leaf icon (gacha farm) - simplified green leaf -->
+    <path
+        android:fillColor="#22c55e"
+        android:pathData="M54,28 C40,32 32,44 32,58 C32,72 42,82 54,82 C66,82 76,72 76,58 C76,44 68,32 54,28 Z M54,36 C62,40 68,48 68,58 C68,68 62,74 54,74 C46,74 40,68 40,58 C40,48 46,40 54,36 Z"/>
+    <!-- Stem -->
+    <path
+        android:fillColor="#16a34a"
+        android:pathData="M52,58 L56,58 L56,80 L52,80 Z"/>
+</vector>
