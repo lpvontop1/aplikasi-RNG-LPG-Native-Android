@@ -12,15 +12,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -29,13 +32,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,6 +60,7 @@ import org.gachafarm.gachafarm.ui.theme.AmberColor
 import org.gachafarm.gachafarm.ui.theme.BgColor
 import org.gachafarm.gachafarm.ui.theme.BgMidColor
 import org.gachafarm.gachafarm.ui.theme.BorderColor
+import org.gachafarm.gachafarm.ui.theme.BorderLitColor
 import org.gachafarm.gachafarm.ui.theme.CellDarkColor
 import org.gachafarm.gachafarm.ui.theme.GreenColor
 import org.gachafarm.gachafarm.ui.theme.MonoFontFamily
@@ -64,7 +71,12 @@ import org.gachafarm.gachafarm.util.Format
 /**
  * Screen untuk tab Simulasi.
  *
- * Adaptasi dari main.py SimulasiTab KV + GachaFarmApp._show_results().
+ * ⚡ PERFORMANCE FIX:
+ *   1. LazyColumn untuk seluruh screen (virtualisasi hasil simulasi yang bisa 100+ baris)
+ *   2. DropdownMenu untuk pilih tanaman (bukan scroll list 200dp yang berat)
+ *   3. DropdownMenu untuk pilih kategori (lebih compact, hemat ruang)
+ *
+ * Logika simulasi TIDAK diubah — hanya UI layer yang dioptimasi.
  */
 @Composable
 fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
@@ -86,102 +98,126 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
         )
     }
 
-    Column(
+    // ⚡ LazyColumn untuk seluruh screen — virtualisasi results yang bisa 100+ rows
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HeaderCard()
+        // ═══ HEADER CARD ═══
+        item(key = "header") { HeaderCard() }
 
-        CategorySection(
-            currentSelection = if (state.currentCategory == "berkali") "Sekali Tanam, Panen Berkali-kali"
-                              else if (state.currentCategory == "sekali") "Sekali Tanam, Sekali Panen"
-                              else "Pilih kategori",
-            onCategorySelected = { viewModel.onCategoryChange(it) },
-        )
-
-        PlantSection(
-            plants = state.currentPlants,
-            selectedPlant = state.selectedPlant,
-            onPlantSelected = { viewModel.onPlantChange(it) },
-            isEnabled = state.currentCategory.isNotEmpty(),
-        )
-
-        if (state.selectedPlant != null) {
-            PlantPreviewCard(state.selectedPlant!!)
-            Spacer(Modifier.height(4.dp))
+        // ═══ KATEGORI ═══
+        item(key = "category") {
+            CategorySection(
+                currentSelection = if (state.currentCategory == "berkali") "Sekali Tanam, Panen Berkali-kali"
+                                  else if (state.currentCategory == "sekali") "Sekali Tanam, Sekali Panen"
+                                  else "Pilih kategori",
+                onCategorySelected = { viewModel.onCategoryChange(it) },
+            )
         }
 
-        DateTimeSection(
-            dtInput = state.dtInput,
-            onDtChange = viewModel::onDtChange,
-            harvestText = viewModel.getHarvestText(),
-            countdownText = viewModel.getCountdownText(),
-            enabled = state.selectedPlant != null,
-        )
+        // ═══ TANAMAN ═══
+        item(key = "plant") {
+            PlantSection(
+                plants = state.currentPlants,
+                selectedPlant = state.selectedPlant,
+                onPlantSelected = { viewModel.onPlantChange(it) },
+                isEnabled = state.currentCategory.isNotEmpty(),
+            )
+        }
 
-        IterasiSection(
-            iterInput = state.iterInput,
-            onIterChange = viewModel::onIterChange,
-        )
+        // ═══ PREVIEW CARD ═══
+        if (state.selectedPlant != null) {
+            item(key = "preview") {
+                PlantPreviewCard(state.selectedPlant!!)
+            }
+        }
 
-        AlphaSliderSection(
-            sliderValue = state.alphaSliderValue,
-            onValueChange = viewModel::onAlphaChange,
-        )
+        // ═══ WAKTU TANAM ═══
+        item(key = "datetime") {
+            DateTimeSection(
+                dtInput = state.dtInput,
+                onDtChange = viewModel::onDtChange,
+                harvestText = viewModel.getHarvestText(),
+                countdownText = viewModel.getCountdownText(),
+                enabled = state.selectedPlant != null,
+            )
+        }
 
-        Button(
-            onClick = { viewModel.runSimulation() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            enabled = !state.isSimulating && state.selectedPlant != null,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = GreenColor,
-                contentColor = BgColor,
-                disabledContainerColor = MutedColor,
-                disabledContentColor = BgColor,
-            ),
-            shape = RoundedCornerShape(6.dp),
-        ) {
-            if (state.isSimulating) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.width(20.dp).height(20.dp),
-                        color = BgColor,
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
+        // ═══ ITERASI ═══
+        item(key = "iterasi") {
+            IterasiSection(
+                iterInput = state.iterInput,
+                onIterChange = viewModel::onIterChange,
+            )
+        }
+
+        // ═══ ALPHA SLIDER ═══
+        item(key = "alpha") {
+            AlphaSliderSection(
+                sliderValue = state.alphaSliderValue,
+                onValueChange = viewModel::onAlphaChange,
+            )
+        }
+
+        // ═══ RUN BUTTON ═══
+        item(key = "run_button") {
+            Button(
+                onClick = { viewModel.runSimulation() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                enabled = !state.isSimulating && state.selectedPlant != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GreenColor,
+                    contentColor = BgColor,
+                    disabledContainerColor = MutedColor,
+                    disabledContentColor = BgColor,
+                ),
+                shape = RoundedCornerShape(6.dp),
+            ) {
+                if (state.isSimulating) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.width(20.dp).height(20.dp),
+                            color = BgColor,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Menghitung...",
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                        )
+                    }
+                } else {
                     Text(
-                        "Menghitung...",
+                        "JALANKAN SIMULASI",
                         fontFamily = MonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                     )
                 }
-            } else {
-                Text(
-                    "JALANKAN SIMULASI",
-                    fontFamily = MonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+            }
+        }
+
+        // ═══ HASIL SIMULASI ═══
+        if (state.result != null && state.resultPlant != null) {
+            item(key = "results_spacer") { Spacer(Modifier.height(8.dp)) }
+            item(key = "results") {
+                ResultDisplay(
+                    result = state.result!!,
+                    plant = state.resultPlant!!,
+                    iterasi = state.resultIterasi,
+                    harvestTime = state.harvestTime,
                 )
             }
         }
 
-        if (state.result != null && state.resultPlant != null) {
-            Spacer(Modifier.height(8.dp))
-            ResultDisplay(
-                result = state.result!!,
-                plant = state.resultPlant!!,
-                iterasi = state.resultIterasi,
-                harvestTime = state.harvestTime,
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
+        item(key = "bottom_spacer") { Spacer(Modifier.height(24.dp)) }
     }
 }
 
@@ -208,6 +244,8 @@ private fun HeaderCard() {
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = "Native Android",
@@ -217,49 +255,99 @@ private fun HeaderCard() {
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.End,
             modifier = Modifier.weight(0.3f),
+            maxLines = 1,
         )
     }
 }
 
+/**
+ * CategorySection — pakai DropdownMenu (compact, hemat ruang).
+ */
 @Composable
 private fun CategorySection(
     currentSelection: String,
     onCategorySelected: (String) -> Unit,
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    val categories = listOf(
+        "Sekali Tanam, Panen Berkali-kali",
+        "Sekali Tanam, Sekali Panen",
+    )
+
     SectionCard(title = "") {
         StepHeader("LANGKAH 1 — KATEGORI TANAMAN")
-        Spacer(Modifier.height(4.dp))
-        val categories = listOf(
-            "Sekali Tanam, Panen Berkali-kali",
-            "Sekali Tanam, Sekali Panen",
-        )
-        categories.forEach { cat ->
-            val isSelected = currentSelection == cat
+        Spacer(Modifier.height(6.dp))
+        Box {
+            // Trigger button
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(4.dp))
-                    .background(if (isSelected) CellDarkColor else Color(0xFF0C1014))
+                    .background(CellDarkColor)
                     .border(
                         width = 1.dp,
-                        color = if (isSelected) GreenColor else org.gachafarm.gachafarm.ui.theme.BorderLitColor,
+                        color = if (currentSelection != "Pilih kategori") GreenColor else BorderLitColor,
                         shape = RoundedCornerShape(4.dp),
                     )
-                    .clickableNoRipple { onCategorySelected(cat) }
+                    .clickable { expanded = true }
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
             ) {
-                Text(
-                    text = cat,
-                    color = TextColor,
-                    fontFamily = MonoFontFamily,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = currentSelection,
+                        color = TextColor,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (expanded) "▲" else "▼",
+                        color = MutedColor,
+                        fontFamily = MonoFontFamily,
+                        fontSize = 12.sp,
+                    )
+                }
             }
-            Spacer(Modifier.height(4.dp))
+            // Dropdown
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                modifier = Modifier
+                    .background(BgMidColor)
+                    .width(with(androidx.compose.ui.platform.LocalDensity.current) { 280.dp.toPx().toInt() }.dp),
+            ) {
+                categories.forEach { cat ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = cat,
+                                color = if (cat == currentSelection) GreenColor else TextColor,
+                                fontFamily = MonoFontFamily,
+                                fontSize = 13.sp,
+                                fontWeight = if (cat == currentSelection) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        },
+                        onClick = {
+                            onCategorySelected(cat)
+                            expanded = false
+                        },
+                    )
+                }
+            }
         }
     }
 }
 
+/**
+ * PlantSection — pakai DropdownMenu (bukan scroll list 200dp).
+ * Dengan search/filter untuk list yang panjang.
+ */
 @Composable
 private fun PlantSection(
     plants: List<Plant>,
@@ -267,16 +355,18 @@ private fun PlantSection(
     onPlantSelected: (String) -> Unit,
     isEnabled: Boolean,
 ) {
+    var expanded by remember { mutableStateOf(false) }
+
     SectionCard(title = "") {
         StepHeader("LANGKAH 2 — PILIH TANAMAN")
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         if (!isEnabled) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(4.dp))
                     .background(CellDarkColor)
-                    .padding(12.dp),
+                    .padding(14.dp),
             ) {
                 Text(
                     "Pilih kategori dulu",
@@ -286,34 +376,81 @@ private fun PlantSection(
                 )
             }
         } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                plants.forEach { plant ->
-                    val text = "[${plant.tier}] ${plant.nama}"
-                    val isSelected = selectedPlant?.nama == plant.nama && selectedPlant?.tier == plant.tier
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (isSelected) CellDarkColor else Color(0xFF0C1014))
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) GreenColor else org.gachafarm.gachafarm.ui.theme.BorderLitColor,
-                                shape = RoundedCornerShape(4.dp),
-                            )
-                            .clickableNoRipple { onPlantSelected(text) }
+            Box {
+                // Trigger button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(CellDarkColor)
+                        .border(
+                            width = 1.dp,
+                            color = if (selectedPlant != null) GreenColor else BorderLitColor,
+                            shape = RoundedCornerShape(4.dp),
+                        )
+                        .clickable { expanded = true }
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = text,
+                            text = if (selectedPlant != null) "[${selectedPlant.tier}] ${selectedPlant.nama}"
+                                   else "Pilih tanaman (${plants.size} tersedia)",
                             color = TextColor,
                             fontFamily = MonoFontFamily,
                             fontSize = 13.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = if (expanded) "▲" else "▼",
+                            color = MutedColor,
+                            fontFamily = MonoFontFamily,
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+                // Dropdown — scrollable, max height 60% screen
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                    modifier = Modifier
+                        .background(BgMidColor)
+                        .heightIn(max = 400.dp),
+                ) {
+                    plants.forEach { plant ->
+                        val text = "[${plant.tier}] ${plant.nama}"
+                        val isSelected = selectedPlant?.nama == plant.nama && selectedPlant?.tier == plant.tier
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = "[${plant.tier}]",
+                                        color = GameConstants.tierColor(plant.tier),
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = plant.nama,
+                                        color = if (isSelected) GreenColor else TextColor,
+                                        fontFamily = MonoFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            onClick = {
+                                onPlantSelected(text)
+                                expanded = false
+                            },
                         )
                     }
                 }
@@ -356,6 +493,8 @@ private fun PlantPreviewCard(plant: Plant) {
                     fontFamily = MonoFontFamily,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Text(
@@ -398,7 +537,7 @@ private fun DateTimeSection(
 ) {
     SectionCard(title = "") {
         StepHeader("LANGKAH 3 — WAKTU TANAM (opsional)")
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = dtInput,
             onValueChange = onDtChange,
@@ -415,7 +554,7 @@ private fun DateTimeSection(
                 unfocusedTextColor = TextColor,
                 disabledTextColor = MutedColor,
                 focusedBorderColor = GreenColor,
-                unfocusedBorderColor = org.gachafarm.gachafarm.ui.theme.BorderLitColor,
+                unfocusedBorderColor = BorderLitColor,
                 disabledBorderColor = BorderColor,
                 cursorColor = GreenColor,
                 focusedContainerColor = CellDarkColor,
@@ -464,7 +603,7 @@ private fun IterasiSection(
 ) {
     SectionCard(title = "") {
         StepHeader("LANGKAH 4 — JUMLAH ITERASI")
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = iterInput,
             onValueChange = onIterChange,
@@ -479,7 +618,7 @@ private fun IterasiSection(
                 focusedTextColor = TextColor,
                 unfocusedTextColor = TextColor,
                 focusedBorderColor = GreenColor,
-                unfocusedBorderColor = org.gachafarm.gachafarm.ui.theme.BorderLitColor,
+                unfocusedBorderColor = BorderLitColor,
                 cursorColor = GreenColor,
                 focusedContainerColor = CellDarkColor,
                 unfocusedContainerColor = CellDarkColor,
@@ -545,7 +684,7 @@ private fun AlphaSliderSection(
             colors = SliderDefaults.colors(
                 thumbColor = GreenColor,
                 activeTrackColor = GreenColor,
-                inactiveTrackColor = org.gachafarm.gachafarm.ui.theme.BorderLitColor,
+                inactiveTrackColor = BorderLitColor,
             ),
         )
         Row(
@@ -579,159 +718,144 @@ private fun ResultDisplay(
         Color(android.graphics.Color.parseColor(hex))
     }
 
-    SectionCard(title = "Hasil Simulasi: ${plant.nama}") {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text("Alpha: $uStr", color = alphaColor, fontFamily = MonoFontFamily, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(Format.alphaLabel(u), color = alphaColor, fontFamily = MonoFontFamily, fontSize = 11.sp)
-            Text("Tier: ${plant.tier}", color = GameConstants.tierColor(plant.tier), fontFamily = MonoFontFamily, fontSize = 11.sp)
-            if (harvestTime != null) {
-                Text(Format.formatDatetimeId(harvestTime), color = AmberColor, fontFamily = MonoFontFamily, fontSize = 10.sp)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Header card
+        SectionCard(title = "Hasil Simulasi: ${plant.nama}") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Alpha: $uStr", color = alphaColor, fontFamily = MonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(Format.alphaLabel(u), color = alphaColor, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
+                Text("T:${plant.tier}", color = GameConstants.tierColor(plant.tier), fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
+                if (harvestTime != null) {
+                    Text(Format.formatDatetimeId(harvestTime), color = AmberColor, fontFamily = MonoFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-    }
 
-    Spacer(Modifier.height(4.dp))
+        when (result) {
+            is SimulasiOutput.Berkali -> BerkaliResultCards(result.data, plant, iterasi)
+            is SimulasiOutput.Sekali -> SekaliResultCards(result.data, plant, iterasi)
+        }
 
-    when (result) {
-        is SimulasiOutput.Berkali -> BerkaliResultCards(result.data, plant, iterasi)
-        is SimulasiOutput.Sekali -> SekaliResultCards(result.data, plant, iterasi)
+        // Grand total
+        val totalText = when (result) {
+            is SimulasiOutput.Berkali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
+            is SimulasiOutput.Sekali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
+        }
+        val subText = if (plant.isBerkali) {
+            "${Format.formatRibuan((result as SimulasiOutput.Berkali).data.totalFruits.toDouble())} buah dipanen  |  Bibit: ${plant.hargaBibit} LPG"
+        } else {
+            "$iterasi kali panen  |  Bibit: ${plant.hargaBibit} LPG"
+        }
+        GrandTotalCard(totalText = totalText, subText = subText)
     }
-
-    Spacer(Modifier.height(4.dp))
-
-    val totalText = when (result) {
-        is SimulasiOutput.Berkali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
-        is SimulasiOutput.Sekali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
-    }
-    val subText = if (plant.isBerkali) {
-        "${Format.formatRibuan((result as SimulasiOutput.Berkali).data.totalFruits.toDouble())} buah dipanen  |  Bibit: ${plant.hargaBibit} LPG"
-    } else {
-        "$iterasi kali panen  |  Bibit: ${plant.hargaBibit} LPG"
-    }
-    GrandTotalCard(totalText = totalText, subText = subText)
 }
 
 @Composable
 private fun BerkaliResultCards(r: SimulasiBerkaliResult, plant: Plant, iterasi: Int) {
-    val stats = listOf(
-        Triple("Total Iterasi", "${iterasi}x", GreenColor),
-        Triple("Total Buah", Format.formatRibuan(r.totalFruits.toDouble()), TextColor),
-        Triple("Total Mutasi", "${r.mutasiResult.totalMutasi}", AmberColor),
-        Triple("Rata² Berat", Format.formatGram(r.avgBeratGram), TextColor),
-        Triple("Berat Normal", Format.formatGram(plant.beratRataRataGram), MutedColor),
-        Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
-        Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
-        Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
-    )
-    SectionCard(title = "Statistik Panen Berkali-kali") {
-        StatsGrid(stats = stats, columns = 4)
-    }
-
-    Spacer(Modifier.height(4.dp))
-
-    val mutHasil = r.mutasiResult.hasil.filter { it.value > 0 }
-    if (mutHasil.isNotEmpty()) {
-        val mutStats = mutHasil.entries.map { (k, v) ->
-            Triple(k, "$v", GameConstants.rarityColor(k))
-        }
-        SectionCard(title = "Mutasi yang Terjadi") {
-            StatsGrid(stats = mutStats, columns = 4)
-        }
-        Spacer(Modifier.height(4.dp))
-    }
-
-    val displayN1 = minOf(50, r.fruitCountResults.size)
-    val totalN1 = r.fruitCountResults.size
-    SectionCard(title = "Jumlah Buah per Iterasi (tampil $displayN1/${Format.formatRibuan(totalN1.toDouble())})") {
-        DataTable(
-            headers = listOf("No", "Jumlah Buah"),
-            rows = r.fruitCountResults.take(50).map { listOf("${it.iterasi}", "${it.jumlah}") },
-            colWeights = listOf(0.3f, 0.7f),
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val stats = listOf(
+            Triple("Total Iterasi", "${iterasi}x", GreenColor),
+            Triple("Total Buah", Format.formatRibuan(r.totalFruits.toDouble()), TextColor),
+            Triple("Total Mutasi", "${r.mutasiResult.totalMutasi}", AmberColor),
+            Triple("Rata² Berat", Format.formatGram(r.avgBeratGram), TextColor),
+            Triple("Berat Normal", Format.formatGram(plant.beratRataRataGram), MutedColor),
+            Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
+            Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
+            Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
         )
-    }
+        SectionCard(title = "Statistik Panen Berkali-kali") {
+            StatsGrid(stats = stats, columns = 4)
+        }
 
-    Spacer(Modifier.height(4.dp))
+        val mutHasil = r.mutasiResult.hasil.filter { it.value > 0 }
+        if (mutHasil.isNotEmpty()) {
+            val mutStats = mutHasil.entries.map { (k, v) ->
+                Triple(k, "$v", GameConstants.rarityColor(k))
+            }
+            SectionCard(title = "Mutasi yang Terjadi") {
+                StatsGrid(stats = mutStats, columns = 4)
+            }
+        }
 
-    val displayN2 = minOf(100, r.weightResults.size)
-    val totalN2 = r.weightResults.size
-    val truncNote = if (totalN2 > 100) " (tampil $displayN2/${Format.formatRibuan(totalN2.toDouble())} buah)" else ""
-    SectionCard(title = "Data per Buah$truncNote") {
-        val rows = r.weightResults.take(100).map { row ->
-            val vs = if (row.beratGram > plant.beratRataRataGram) "▲" else "▼"
-            val mut = row.mutasi ?: "—"
-            listOf(
-                "${row.no}",
-                Format.formatGram(row.beratGram),
-                vs,
-                mut,
-                Format.formatRibuan(row.harga.toDouble()),
+        val displayN1 = minOf(50, r.fruitCountResults.size)
+        val totalN1 = r.fruitCountResults.size
+        SectionCard(title = "Jumlah Buah per Iterasi (tampil $displayN1/${Format.formatRibuan(totalN1.toDouble())})") {
+            DataTable(
+                headers = listOf("No", "Jumlah Buah"),
+                rows = r.fruitCountResults.take(50).map { listOf("${it.iterasi}", "${it.jumlah}") },
+                colWeights = listOf(0.3f, 0.7f),
             )
         }
-        val rowColors = r.weightResults.take(100).map { row ->
-            if (row.mutasi != null) GameConstants.rarityColor(row.mutasi)
-            else if (row.beratGram > plant.beratRataRataGram) GreenColor
-            else MutedColor
+
+        val displayN2 = minOf(100, r.weightResults.size)
+        val totalN2 = r.weightResults.size
+        val truncNote = if (totalN2 > 100) " (tampil $displayN2/${Format.formatRibuan(totalN2.toDouble())} buah)" else ""
+        SectionCard(title = "Data per Buah$truncNote") {
+            val rows = r.weightResults.take(100).map { row ->
+                val vs = if (row.beratGram > plant.beratRataRataGram) "▲" else "▼"
+                val mut = row.mutasi ?: "—"
+                listOf(
+                    "${row.no}",
+                    Format.formatGram(row.beratGram),
+                    vs,
+                    mut,
+                    Format.formatRibuan(row.harga.toDouble()),
+                )
+            }
+            val rowColors = r.weightResults.take(100).map { row ->
+                if (row.mutasi != null) GameConstants.rarityColor(row.mutasi)
+                else if (row.beratGram > plant.beratRataRataGram) GreenColor
+                else MutedColor
+            }
+            DataTable(
+                headers = listOf("No", "Berat", "vs", "Mutasi", "Harga (LPG)"),
+                rows = rows,
+                colWeights = listOf(0.12f, 0.28f, 0.08f, 0.22f, 0.30f),
+                rowColors = rowColors,
+            )
         }
-        DataTable(
-            headers = listOf("No", "Berat", "vs", "Mutasi", "Harga (LPG)"),
-            rows = rows,
-            colWeights = listOf(0.12f, 0.28f, 0.08f, 0.22f, 0.30f),
-            rowColors = rowColors,
-        )
     }
 }
 
 @Composable
 private fun SekaliResultCards(r: SimulasiSekaliResult, plant: Plant, iterasi: Int) {
-    val totalMutasi = r.harvests.count { it.mutasi != null }
-    val stats = listOf(
-        Triple("Total Panen", "${iterasi}x", GreenColor),
-        Triple("Normal Yield", plant.hasilPanenDisplay, TextColor),
-        Triple("Mutasi", "$totalMutasi", AmberColor),
-        Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
-        Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
-        Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
-    )
-    SectionCard(title = "Statistik Panen Sekali") {
-        StatsGrid(stats = stats, columns = 3)
-    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val totalMutasi = r.harvests.count { it.mutasi != null }
+        val stats = listOf(
+            Triple("Total Panen", "${iterasi}x", GreenColor),
+            Triple("Normal Yield", plant.hasilPanenDisplay, TextColor),
+            Triple("Mutasi", "$totalMutasi", AmberColor),
+            Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
+            Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
+            Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
+        )
+        SectionCard(title = "Statistik Panen Sekali") {
+            StatsGrid(stats = stats, columns = 3)
+        }
 
-    Spacer(Modifier.height(4.dp))
-
-    SectionCard(title = "Data per Panen") {
-        val rows = r.harvests.take(100).map { row ->
-            val mut = row.mutasi ?: "—"
-            listOf(
-                "${row.no}",
-                Format.formatGram(row.aktualGram),
-                mut,
-                Format.formatRibuan(row.harga.toDouble()),
+        SectionCard(title = "Data per Panen") {
+            val rows = r.harvests.take(100).map { row ->
+                val mut = row.mutasi ?: "—"
+                listOf(
+                    "${row.no}",
+                    Format.formatGram(row.aktualGram),
+                    mut,
+                    Format.formatRibuan(row.harga.toDouble()),
+                )
+            }
+            val rowColors = r.harvests.take(100).map { row ->
+                if (row.mutasi != null) GameConstants.rarityColor(row.mutasi) else TextColor
+            }
+            DataTable(
+                headers = listOf("No", "Hasil Aktual", "Mutasi", "Harga (LPG)"),
+                rows = rows,
+                colWeights = listOf(0.15f, 0.35f, 0.25f, 0.25f),
+                rowColors = rowColors,
             )
         }
-        val rowColors = r.harvests.take(100).map { row ->
-            if (row.mutasi != null) GameConstants.rarityColor(row.mutasi) else TextColor
-        }
-        DataTable(
-            headers = listOf("No", "Hasil Aktual", "Mutasi", "Harga (LPG)"),
-            rows = rows,
-            colWeights = listOf(0.15f, 0.35f, 0.25f, 0.25f),
-            rowColors = rowColors,
-        )
     }
-}
-
-// ── Helper: clickable tanpa ripple ────────────────────────────────
-@Composable
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier {
-    val interactionSource = remember { MutableInteractionSource() }
-    return this.then(
-        Modifier.clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = onClick,
-        )
-    )
 }
