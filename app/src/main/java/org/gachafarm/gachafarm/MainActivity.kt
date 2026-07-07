@@ -7,8 +7,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
@@ -20,9 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.gachafarm.gachafarm.ui.catalog.CatalogScreen
@@ -35,12 +35,12 @@ import org.gachafarm.gachafarm.ui.theme.GachaFarmTheme
 import org.gachafarm.gachafarm.ui.theme.GreenColor
 import org.gachafarm.gachafarm.ui.theme.MonoFontFamily
 import org.gachafarm.gachafarm.ui.theme.MutedColor
-import org.gachafarm.gachafarm.ui.theme.TextColor
 
 /**
  * MainActivity — host untuk tab Simulasi & Katalog.
  *
- * Adaptasi dari main.py GachaTabbedPanel (TabbedPanel dengan 2 tab).
+ * FIX v1.0.2: Tambah windowInsetsPadding(systemBars) agar content
+ * tidak nabrak status bar (atas) dan navigation bar/home button (bawah).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,15 +62,18 @@ fun MainScreen() {
     val simulationViewModel: SimulationViewModel = viewModel()
     val catalogViewModel: CatalogViewModel = viewModel()
 
+    // ⚡ FIX: windowInsetsPadding(systemBars) mencegah content nabrak
+    // status bar (atas) dan navigation bar / home button (bawah)
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(BgColor)
+            .windowInsetsPadding(WindowInsets.systemBars)
     ) {
-        // Tab row — adaptasi dari GachaTabbedPanel tab_pos="top_mid"
+        // Tab row
         TabRow(
             selectedTabIndex = selectedTab,
-            modifier = Modifier.background(BgMidColor),
+            modifier = Modifier.fillMaxWidth().background(BgMidColor),
             containerColor = BgMidColor,
             contentColor = GreenColor,
             indicator = { tabPositions ->
@@ -99,17 +102,15 @@ fun MainScreen() {
             }
         }
 
-        // Content — tampilkan screen sesuai tab yang dipilih
+        // Content
         when (selectedTab) {
             0 -> SimulationScreen(viewModel = simulationViewModel)
             1 -> CatalogScreen(
                 viewModel = catalogViewModel,
                 onSaveSuccess = {
-                    // Reload simulation viewmodel agar chance/multiplier & plant data ter-update
                     simulationViewModel.reloadAfterCatalogSave()
                 },
                 onResetSuccess = {
-                    // Reload simulation viewmodel agar chance/multiplier & plant data ter-update
                     simulationViewModel.reloadAfterCatalogSave()
                 },
             )

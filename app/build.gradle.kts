@@ -12,8 +12,8 @@ android {
         applicationId = "org.gachafarm.gachafarm"
         minSdk = 29          // Android 10 (API 29) — sesuai permintaan user
         targetSdk = 34       // Android 14 (API 34)
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
     }
 
     buildTypes {

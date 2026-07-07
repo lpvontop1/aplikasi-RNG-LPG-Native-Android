@@ -106,10 +106,10 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // ═══ HEADER CARD ═══
-        item(key = "header") { HeaderCard() }
+        item(key = "header", contentType = "header") { HeaderCard() }
 
         // ═══ KATEGORI ═══
-        item(key = "category") {
+        item(key = "category", contentType = "section") {
             CategorySection(
                 currentSelection = if (state.currentCategory == "berkali") "Sekali Tanam, Panen Berkali-kali"
                                   else if (state.currentCategory == "sekali") "Sekali Tanam, Sekali Panen"
@@ -119,7 +119,7 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
         }
 
         // ═══ TANAMAN ═══
-        item(key = "plant") {
+        item(key = "plant", contentType = "section") {
             PlantSection(
                 plants = state.currentPlants,
                 selectedPlant = state.selectedPlant,
@@ -130,13 +130,13 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
 
         // ═══ PREVIEW CARD ═══
         if (state.selectedPlant != null) {
-            item(key = "preview") {
+            item(key = "preview", contentType = "preview") {
                 PlantPreviewCard(state.selectedPlant!!)
             }
         }
 
         // ═══ WAKTU TANAM ═══
-        item(key = "datetime") {
+        item(key = "datetime", contentType = "section") {
             DateTimeSection(
                 dtInput = state.dtInput,
                 onDtChange = viewModel::onDtChange,
@@ -147,7 +147,7 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
         }
 
         // ═══ ITERASI ═══
-        item(key = "iterasi") {
+        item(key = "iterasi", contentType = "section") {
             IterasiSection(
                 iterInput = state.iterInput,
                 onIterChange = viewModel::onIterChange,
@@ -155,7 +155,7 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
         }
 
         // ═══ ALPHA SLIDER ═══
-        item(key = "alpha") {
+        item(key = "alpha", contentType = "section") {
             AlphaSliderSection(
                 sliderValue = state.alphaSliderValue,
                 onValueChange = viewModel::onAlphaChange,
@@ -163,7 +163,7 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
         }
 
         // ═══ RUN BUTTON ═══
-        item(key = "run_button") {
+        item(key = "run_button", contentType = "button") {
             Button(
                 onClick = { viewModel.runSimulation() },
                 modifier = Modifier
@@ -206,8 +206,8 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
 
         // ═══ HASIL SIMULASI ═══
         if (state.result != null && state.resultPlant != null) {
-            item(key = "results_spacer") { Spacer(Modifier.height(8.dp)) }
-            item(key = "results") {
+            item(key = "results_spacer", contentType = "spacer") { Spacer(Modifier.height(8.dp)) }
+            item(key = "results", contentType = "results") {
                 ResultDisplay(
                     result = state.result!!,
                     plant = state.resultPlant!!,
@@ -217,7 +217,7 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
             }
         }
 
-        item(key = "bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+        item(key = "bottom_spacer", contentType = "spacer") { Spacer(Modifier.height(24.dp)) }
     }
 }
 
