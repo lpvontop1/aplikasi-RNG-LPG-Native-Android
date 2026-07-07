@@ -93,13 +93,16 @@ fun CatalogScreen(
     LaunchedEffect(state.onSaveSuccess) {
         if (state.onSaveSuccess) {
             onSaveSuccess()
-            viewModel.clearInfo()
+            // ⚡ FIX: hanya reset flag, JANGAN hapus infoMessage
+            // Popup tetap visible sampai user klik OK
+            viewModel.acknowledgeSaveSuccess()
         }
     }
     LaunchedEffect(state.onResetSuccess) {
         if (state.onResetSuccess) {
             onResetSuccess()
-            viewModel.clearInfo()
+            // ⚡ FIX: hanya reset flag, JANGAN hapus infoMessage
+            viewModel.acknowledgeResetSuccess()
         }
     }
 

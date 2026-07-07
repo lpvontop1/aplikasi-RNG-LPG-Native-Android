@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,11 +48,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.gachafarm.gachafarm.data.constants.GameConstants
+import org.gachafarm.gachafarm.data.model.FruitCountRow
+import org.gachafarm.gachafarm.data.model.HarvestRow
 import org.gachafarm.gachafarm.data.model.Plant
 import org.gachafarm.gachafarm.data.model.SimulasiBerkaliResult
 import org.gachafarm.gachafarm.data.model.SimulasiOutput
 import org.gachafarm.gachafarm.data.model.SimulasiSekaliResult
-import org.gachafarm.gachafarm.ui.components.DataTable
+import org.gachafarm.gachafarm.data.model.WeightRow
 import org.gachafarm.gachafarm.ui.components.GrandTotalCard
 import org.gachafarm.gachafarm.ui.components.SectionCard
 import org.gachafarm.gachafarm.ui.components.StatsGrid
@@ -62,6 +65,7 @@ import org.gachafarm.gachafarm.ui.theme.BgMidColor
 import org.gachafarm.gachafarm.ui.theme.BorderColor
 import org.gachafarm.gachafarm.ui.theme.BorderLitColor
 import org.gachafarm.gachafarm.ui.theme.CellDarkColor
+import org.gachafarm.gachafarm.ui.theme.CellLightColor
 import org.gachafarm.gachafarm.ui.theme.GreenColor
 import org.gachafarm.gachafarm.ui.theme.MonoFontFamily
 import org.gachafarm.gachafarm.ui.theme.MutedColor
@@ -204,16 +208,113 @@ fun SimulationScreen(viewModel: SimulationViewModel = viewModel()) {
             }
         }
 
-        // ═══ HASIL SIMULASI ═══
+        // ═══ HASIL SIMULASI (FLATTENED — setiap baris = 1 item, full virtualisasi) ═══
         if (state.result != null && state.resultPlant != null) {
+            val result = state.result!!
+            val resultPlant = state.resultPlant!!
+            val iterasi = state.resultIterasi
+            val harvestTime = state.harvestTime
+
             item(key = "results_spacer", contentType = "spacer") { Spacer(Modifier.height(8.dp)) }
-            item(key = "results", contentType = "results") {
-                ResultDisplay(
-                    result = state.result!!,
-                    plant = state.resultPlant!!,
-                    iterasi = state.resultIterasi,
-                    harvestTime = state.harvestTime,
-                )
+
+            // ── Header card ──
+            item(key = "results_header", contentType = "results_header") {
+                ResultsHeaderCard(result, resultPlant, harvestTime)
+            }
+
+            when (result) {
+                is SimulasiOutput.Berkali -> {
+                    val r = result.data
+
+                    // Stats card
+                    item(key = "stats_berkali", contentType = "stats") {
+                        BerkaliStatsCard(r, resultPlant, iterasi)
+                    }
+
+                    // Mutation card (if any mutations occurred)
+                    val mutHasil = r.mutasiResult.hasil.filter { it.value > 0 }
+                    if (mutHasil.isNotEmpty()) {
+                        item(key = "mutasi_berkali", contentType = "mutasi") {
+                            MutasiCard(mutHasil)
+                        }
+                    }
+
+                    // ── Iterasi table — ALL rows, each is a separate LazyColumn item ──
+                    item(key = "iterasi_table_title", contentType = "table_title") {
+                        TableTitleCard(
+                            "Jumlah Buah per Iterasi",
+                            "${r.fruitCountResults.size} baris"
+                        )
+                    }
+                    item(key = "iterasi_table_header", contentType = "table_header") {
+                        IterasiTableHeaderRow()
+                    }
+                    itemsIndexed(
+                        items = r.fruitCountResults,
+                        key = { _, row -> "iterasi_row_${row.iterasi}" },
+                        contentType = { _, _ -> "iterasi_row" },
+                    ) { idx, row ->
+                        IterasiTableRow(row, idx)
+                    }
+
+                    // ── Weight table — ALL rows (NO 100 limit), each is a separate item ──
+                    item(key = "weight_table_title", contentType = "table_title") {
+                        TableTitleCard(
+                            "Data per Buah",
+                            "${Format.formatRibuan(r.weightResults.size.toDouble())} buah"
+                        )
+                    }
+                    item(key = "weight_table_header", contentType = "table_header") {
+                        WeightTableHeaderRow()
+                    }
+                    itemsIndexed(
+                        items = r.weightResults,
+                        key = { _, row -> "weight_row_${row.no}" },
+                        contentType = { _, _ -> "weight_row" },
+                    ) { idx, row ->
+                        WeightTableRow(row, resultPlant, idx)
+                    }
+                }
+                is SimulasiOutput.Sekali -> {
+                    val r = result.data
+
+                    // Stats card
+                    item(key = "stats_sekali", contentType = "stats") {
+                        SekaliStatsCard(r, resultPlant, iterasi)
+                    }
+
+                    // ── Harvest table — ALL rows, each is a separate item ──
+                    item(key = "harvest_table_title", contentType = "table_title") {
+                        TableTitleCard(
+                            "Data per Panen",
+                            "${r.harvests.size} baris"
+                        )
+                    }
+                    item(key = "harvest_table_header", contentType = "table_header") {
+                        HarvestTableHeaderRow()
+                    }
+                    itemsIndexed(
+                        items = r.harvests,
+                        key = { _, row -> "harvest_row_${row.no}" },
+                        contentType = { _, _ -> "harvest_row" },
+                    ) { idx, row ->
+                        HarvestTableRow(row, idx)
+                    }
+                }
+            }
+
+            // ── Grand total ──
+            item(key = "grand_total", contentType = "grand_total") {
+                val totalText = when (result) {
+                    is SimulasiOutput.Berkali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
+                    is SimulasiOutput.Sekali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
+                }
+                val subText = if (resultPlant.isBerkali) {
+                    "${Format.formatRibuan((result as SimulasiOutput.Berkali).data.totalFruits.toDouble())} buah dipanen  |  Bibit: ${resultPlant.hargaBibit} LPG"
+                } else {
+                    "$iterasi kali panen  |  Bibit: ${resultPlant.hargaBibit} LPG"
+                }
+                GrandTotalCard(totalText = totalText, subText = subText)
             }
         }
 
@@ -699,13 +800,19 @@ private fun AlphaSliderSection(
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  Result display — adaptasi dari main.py _show_results()
+//  Result components — FLATTENED untuk virtualisasi penuh
+//
+//  ⚡ KEY OPTIMIZATION:
+//  Setiap baris tabel adalah composable terpisah yang menjadi item
+//  tersendiri di LazyColumn utama. Hanya baris yang visible di-render.
+//  TIDAK ADA limit 100 baris — SEMUA hasil ditampilkan.
+//  Bisa handle 10.000+ baris tanpa lag.
 // ═══════════════════════════════════════════════════════════════
+
 @Composable
-private fun ResultDisplay(
+private fun ResultsHeaderCard(
     result: SimulasiOutput,
     plant: Plant,
-    iterasi: Int,
     harvestTime: java.util.Calendar?,
 ) {
     val u = when (result) {
@@ -717,145 +824,192 @@ private fun ResultDisplay(
         val hex = Format.alphaLabelColorHex(u)
         Color(android.graphics.Color.parseColor(hex))
     }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Header card
-        SectionCard(title = "Hasil Simulasi: ${plant.nama}") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Alpha: $uStr", color = alphaColor, fontFamily = MonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(Format.alphaLabel(u), color = alphaColor, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
-                Text("T:${plant.tier}", color = GameConstants.tierColor(plant.tier), fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
-                if (harvestTime != null) {
-                    Text(Format.formatDatetimeId(harvestTime), color = AmberColor, fontFamily = MonoFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+    SectionCard(title = "Hasil Simulasi: ${plant.nama}") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Alpha: $uStr", color = alphaColor, fontFamily = MonoFontFamily, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(Format.alphaLabel(u), color = alphaColor, fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
+            Text("T:${plant.tier}", color = GameConstants.tierColor(plant.tier), fontFamily = MonoFontFamily, fontSize = 10.sp, maxLines = 1)
+            if (harvestTime != null) {
+                Text(Format.formatDatetimeId(harvestTime), color = AmberColor, fontFamily = MonoFontFamily, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-
-        when (result) {
-            is SimulasiOutput.Berkali -> BerkaliResultCards(result.data, plant, iterasi)
-            is SimulasiOutput.Sekali -> SekaliResultCards(result.data, plant, iterasi)
-        }
-
-        // Grand total
-        val totalText = when (result) {
-            is SimulasiOutput.Berkali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
-            is SimulasiOutput.Sekali -> "${Format.formatRibuan(result.data.totalHarga.toDouble())} LPG"
-        }
-        val subText = if (plant.isBerkali) {
-            "${Format.formatRibuan((result as SimulasiOutput.Berkali).data.totalFruits.toDouble())} buah dipanen  |  Bibit: ${plant.hargaBibit} LPG"
-        } else {
-            "$iterasi kali panen  |  Bibit: ${plant.hargaBibit} LPG"
-        }
-        GrandTotalCard(totalText = totalText, subText = subText)
-    }
-}
-
-@Composable
-private fun BerkaliResultCards(r: SimulasiBerkaliResult, plant: Plant, iterasi: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val stats = listOf(
-            Triple("Total Iterasi", "${iterasi}x", GreenColor),
-            Triple("Total Buah", Format.formatRibuan(r.totalFruits.toDouble()), TextColor),
-            Triple("Total Mutasi", "${r.mutasiResult.totalMutasi}", AmberColor),
-            Triple("Rata² Berat", Format.formatGram(r.avgBeratGram), TextColor),
-            Triple("Berat Normal", Format.formatGram(plant.beratRataRataGram), MutedColor),
-            Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
-            Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
-            Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
-        )
-        SectionCard(title = "Statistik Panen Berkali-kali") {
-            StatsGrid(stats = stats, columns = 4)
-        }
-
-        val mutHasil = r.mutasiResult.hasil.filter { it.value > 0 }
-        if (mutHasil.isNotEmpty()) {
-            val mutStats = mutHasil.entries.map { (k, v) ->
-                Triple(k, "$v", GameConstants.rarityColor(k))
-            }
-            SectionCard(title = "Mutasi yang Terjadi") {
-                StatsGrid(stats = mutStats, columns = 4)
-            }
-        }
-
-        val displayN1 = minOf(50, r.fruitCountResults.size)
-        val totalN1 = r.fruitCountResults.size
-        SectionCard(title = "Jumlah Buah per Iterasi (tampil $displayN1/${Format.formatRibuan(totalN1.toDouble())})") {
-            DataTable(
-                headers = listOf("No", "Jumlah Buah"),
-                rows = r.fruitCountResults.take(50).map { listOf("${it.iterasi}", "${it.jumlah}") },
-                colWeights = listOf(0.3f, 0.7f),
-            )
-        }
-
-        val displayN2 = minOf(100, r.weightResults.size)
-        val totalN2 = r.weightResults.size
-        val truncNote = if (totalN2 > 100) " (tampil $displayN2/${Format.formatRibuan(totalN2.toDouble())} buah)" else ""
-        SectionCard(title = "Data per Buah$truncNote") {
-            val rows = r.weightResults.take(100).map { row ->
-                val vs = if (row.beratGram > plant.beratRataRataGram) "▲" else "▼"
-                val mut = row.mutasi ?: "—"
-                listOf(
-                    "${row.no}",
-                    Format.formatGram(row.beratGram),
-                    vs,
-                    mut,
-                    Format.formatRibuan(row.harga.toDouble()),
-                )
-            }
-            val rowColors = r.weightResults.take(100).map { row ->
-                if (row.mutasi != null) GameConstants.rarityColor(row.mutasi)
-                else if (row.beratGram > plant.beratRataRataGram) GreenColor
-                else MutedColor
-            }
-            DataTable(
-                headers = listOf("No", "Berat", "vs", "Mutasi", "Harga (LPG)"),
-                rows = rows,
-                colWeights = listOf(0.12f, 0.28f, 0.08f, 0.22f, 0.30f),
-                rowColors = rowColors,
-            )
         }
     }
 }
 
 @Composable
-private fun SekaliResultCards(r: SimulasiSekaliResult, plant: Plant, iterasi: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val totalMutasi = r.harvests.count { it.mutasi != null }
-        val stats = listOf(
-            Triple("Total Panen", "${iterasi}x", GreenColor),
-            Triple("Normal Yield", plant.hasilPanenDisplay, TextColor),
-            Triple("Mutasi", "$totalMutasi", AmberColor),
-            Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
-            Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
-            Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
-        )
-        SectionCard(title = "Statistik Panen Sekali") {
-            StatsGrid(stats = stats, columns = 3)
-        }
+private fun BerkaliStatsCard(r: SimulasiBerkaliResult, plant: Plant, iterasi: Int) {
+    val stats = listOf(
+        Triple("Total Iterasi", "${iterasi}x", GreenColor),
+        Triple("Total Buah", Format.formatRibuan(r.totalFruits.toDouble()), TextColor),
+        Triple("Total Mutasi", "${r.mutasiResult.totalMutasi}", AmberColor),
+        Triple("Rata² Berat", Format.formatGram(r.avgBeratGram), TextColor),
+        Triple("Berat Normal", Format.formatGram(plant.beratRataRataGram), MutedColor),
+        Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
+        Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
+        Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
+    )
+    SectionCard(title = "Statistik Panen Berkali-kali") {
+        StatsGrid(stats = stats, columns = 4)
+    }
+}
 
-        SectionCard(title = "Data per Panen") {
-            val rows = r.harvests.take(100).map { row ->
-                val mut = row.mutasi ?: "—"
-                listOf(
-                    "${row.no}",
-                    Format.formatGram(row.aktualGram),
-                    mut,
-                    Format.formatRibuan(row.harga.toDouble()),
-                )
-            }
-            val rowColors = r.harvests.take(100).map { row ->
-                if (row.mutasi != null) GameConstants.rarityColor(row.mutasi) else TextColor
-            }
-            DataTable(
-                headers = listOf("No", "Hasil Aktual", "Mutasi", "Harga (LPG)"),
-                rows = rows,
-                colWeights = listOf(0.15f, 0.35f, 0.25f, 0.25f),
-                rowColors = rowColors,
-            )
-        }
+@Composable
+private fun SekaliStatsCard(r: SimulasiSekaliResult, plant: Plant, iterasi: Int) {
+    val totalMutasi = r.harvests.count { it.mutasi != null }
+    val stats = listOf(
+        Triple("Total Panen", "${iterasi}x", GreenColor),
+        Triple("Normal Yield", plant.hasilPanenDisplay, TextColor),
+        Triple("Mutasi", "$totalMutasi", AmberColor),
+        Triple("Total Harga", "${Format.formatRibuan(r.totalHarga.toDouble())} LPG", AmberColor),
+        Triple("Rata² Harga", "${"%.2f".format(r.avgHarga)} LPG", TextColor),
+        Triple("Harga Dasar", "${plant.hargaJual} LPG", MutedColor),
+    )
+    SectionCard(title = "Statistik Panen Sekali") {
+        StatsGrid(stats = stats, columns = 3)
+    }
+}
+
+@Composable
+private fun MutasiCard(mutHasil: Map<String, Int>) {
+    val mutStats = mutHasil.entries.map { (k, v) ->
+        Triple(k, "$v", GameConstants.rarityColor(k))
+    }
+    SectionCard(title = "Mutasi yang Terjadi") {
+        StatsGrid(stats = mutStats, columns = 4)
+    }
+}
+
+@Composable
+private fun TableTitleCard(title: String, countStr: String) {
+    SectionCard(title = "$title ($countStr)") {}
+}
+
+// ── Iterasi table rows (2 columns: No, Jumlah Buah) ──────────────
+
+@Composable
+private fun IterasiTableHeaderRow() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(org.gachafarm.gachafarm.ui.theme.HeaderRowColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("No", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.3f), maxLines = 1)
+        Text("Jumlah Buah", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.7f), maxLines = 1)
+    }
+}
+
+@Composable
+private fun IterasiTableRow(row: FruitCountRow, idx: Int) {
+    val bgColor = if (idx % 2 == 0) CellLightColor else CellDarkColor
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(bgColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${row.iterasi}", color = TextColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.3f), maxLines = 1)
+        Text("${row.jumlah}", color = TextColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.7f), maxLines = 1)
+    }
+}
+
+// ── Weight table rows (5 columns: No, Berat, vs, Mutasi, Harga) ──
+
+@Composable
+private fun WeightTableHeaderRow() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(org.gachafarm.gachafarm.ui.theme.HeaderRowColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("No", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.12f), maxLines = 1)
+        Text("Berat", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.28f), maxLines = 1)
+        Text("vs", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.08f), maxLines = 1, textAlign = TextAlign.Center)
+        Text("Mutasi", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.22f), maxLines = 1)
+        Text("Harga (LPG)", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.30f), maxLines = 1)
+    }
+}
+
+@Composable
+private fun WeightTableRow(row: WeightRow, plant: Plant, idx: Int) {
+    val bgColor = if (idx % 2 == 0) CellLightColor else CellDarkColor
+    val textColor = if (row.mutasi != null) {
+        GameConstants.rarityColor(row.mutasi)
+    } else if (row.beratGram > plant.beratRataRataGram) {
+        GreenColor
+    } else {
+        MutedColor
+    }
+    val vs = if (row.beratGram > plant.beratRataRataGram) "▲" else "▼"
+    val mut = row.mutasi ?: "—"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(bgColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${row.no}", color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.12f), maxLines = 1)
+        Text(Format.formatGram(row.beratGram), color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.28f), maxLines = 1)
+        Text(vs, color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.08f), maxLines = 1, textAlign = TextAlign.Center)
+        Text(mut, color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.22f), maxLines = 1)
+        Text(Format.formatRibuan(row.harga.toDouble()), color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.30f), maxLines = 1)
+    }
+}
+
+// ── Harvest table rows (4 columns: No, Hasil Aktual, Mutasi, Harga) ──
+
+@Composable
+private fun HarvestTableHeaderRow() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(org.gachafarm.gachafarm.ui.theme.HeaderRowColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("No", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.15f), maxLines = 1)
+        Text("Hasil Aktual", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.35f), maxLines = 1)
+        Text("Mutasi", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.25f), maxLines = 1)
+        Text("Harga (LPG)", color = org.gachafarm.gachafarm.ui.theme.LabelColor, fontFamily = MonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.25f), maxLines = 1)
+    }
+}
+
+@Composable
+private fun HarvestTableRow(row: HarvestRow, idx: Int) {
+    val bgColor = if (idx % 2 == 0) CellLightColor else CellDarkColor
+    val textColor = if (row.mutasi != null) GameConstants.rarityColor(row.mutasi) else TextColor
+    val mut = row.mutasi ?: "—"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(bgColor)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${row.no}", color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.15f), maxLines = 1)
+        Text(Format.formatGram(row.aktualGram), color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.35f), maxLines = 1)
+        Text(mut, color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.25f), maxLines = 1)
+        Text(Format.formatRibuan(row.harga.toDouble()), color = textColor, fontFamily = MonoFontFamily, fontSize = 9.sp, modifier = Modifier.weight(0.25f), maxLines = 1)
     }
 }

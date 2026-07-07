@@ -91,6 +91,21 @@ class DataStorage(private val context: Context) {
         customShopFile.writeText(jsonString)
     }
 
+    /**
+     * Cek apakah file custom data ada di internal storage.
+     * Dipakai untuk verifikasi bahwa save berhasil.
+     * Return: Pair(shopCustomExists, mutasiCustomExists)
+     */
+    fun checkCustomDataExists(): Pair<Boolean, Boolean> {
+        return Pair(customShopFile.exists(), customMutasiFile.exists())
+    }
+
+    /**
+     * Dapatkan path absolut file custom data (untuk debugging/verifikasi).
+     */
+    fun getCustomShopPath(): String = customShopFile.absolutePath
+    fun getCustomMutasiPath(): String = customMutasiFile.absolutePath
+
     // ═══════════════════════════════════════════════════════════════
     //  Mutasi data load/save — IDENTIK dengan main.py
     // ═══════════════════════════════════════════════════════════════

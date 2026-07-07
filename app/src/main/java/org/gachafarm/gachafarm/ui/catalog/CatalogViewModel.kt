@@ -264,9 +264,23 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
                     storage.saveMutasiData(newChance, newMult)
                 }
 
+                // ⚡ Verifikasi: cek file benar-benar tersimpan di internal storage
+                val (shopExists, mutasiExists) = withContext(Dispatchers.IO) {
+                    storage.checkCustomDataExists()
+                }
+                val verifyMsg = if (shopExists && mutasiExists) {
+                    "✓ Tersimpan & terverifikasi di internal storage.\n" +
+                    "  • ${newBerkali.size} tanaman berkali + ${newSekali.size} tanaman sekali\n" +
+                    "  • ${newChance.size} mutasi (chance + multiplier)\n" +
+                    "  • File: shop_custom.json + mutasi_custom.json\n" +
+                    "Data ini akan otomatis dimuat saat aplikasi dibuka kembali."
+                } else {
+                    "⚠ Perubahan disimpan tapi verifikasi gagal. Coba restart aplikasi."
+                }
+
                 _uiState.update { it.copy(
                     isSaving = false,
-                    infoMessage = "Semua perubahan berhasil disimpan ke internal storage.",
+                    infoMessage = verifyMsg,
                     onSaveSuccess = true,
                 ) }
             } catch (e: IllegalArgumentException) {
@@ -316,8 +330,31 @@ class CatalogViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(errorMessage = null) }
     }
 
+    /** Hapus infoMessage (dipanggil saat user klik OK di popup). */
     fun clearInfo() {
-        _uiState.update { it.copy(infoMessage = null, onSaveSuccess = false, onResetSuccess = false) }
+        _uiState.update { it.copy(infoMessage = null) }
+    }
+
+    /**
+     * Reset flag onSaveSuccess TANPA menghapus infoMessage.
+     * Dipanggil oleh LaunchedEffect untuk trigger reload simulation data,
+     * tapi popup info tetap visible sampai user klik OK.
+     */
+    fun acknowledgeSaveSuccess() {
+        _uiState.update { it.copy(onSaveSuccess = false) }
+    }
+
+    /** Reset flag onResetSuccess TANPA menghapus infoMessage. */
+    fun acknowledgeResetSuccess() {
+        _uiState.update { it.copy(onResetSuccess = false) }
+    }
+
+    /**
+     * Cek apakah data custom ada di internal storage (untuk verifikasi save berhasil).
+     * Return: Pair(shopCustomExists, mutasiCustomExists)
+     */
+    fun verifyCustomDataExists(): Pair<Boolean, Boolean> {
+        return storage.checkCustomDataExists()
     }
 
     /** Reload editor data (dipanggil saat masuk tab Katalog). */
